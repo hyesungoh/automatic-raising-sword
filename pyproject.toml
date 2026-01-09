@@ -1,0 +1,21 @@
+[tool.poetry]
+name = "kakao-repeater"
+version = "1.0.0"
+description = "카카오톡 자동 응답 대기 프로그램 - macOS 키보드 자동화 + OCR"
+authors = ["Your Name <your.email@example.com>"]
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.8"
+pyautogui = "^0.9.54"
+pytesseract = "^0.3.10"
+Pillow = "^10.1.0"
+pyobjc-framework-Quartz = "^10.1"
+
+[tool.poetry.scripts]
+kakao-repeater = "src.main:main"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
