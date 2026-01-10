@@ -91,7 +91,7 @@ CHAT_AREA_RATIO = {
 # 채팅 영역 클릭 위치 (채팅 영역 크기 대비)
 CHAT_CLICK_RATIO = {
     'x_ratio': 0.5,      # 채팅 영역 가로 중앙 (50%)
-    'y_ratio': 0.42       # 채팅 영역 세로 중앙 (50%)
+    'y_ratio': 0.46       # 채팅 영역 세로 중앙 (50%)
 }
 
 # 입력창 클릭 위치 (윈도우 전체 크기 대비)
@@ -101,7 +101,7 @@ INPUT_CLICK_RATIO = {
 }
 
 # 화면 변화 감지 설정
-SCREEN_CHANGE_THRESHOLD = 2000  # 픽셀 차이 임계값 (높을수록 큰 변화만 감지)
+SCREEN_CHANGE_THRESHOLD = 500000  # 픽셀 차이 임계값 (높을수록 큰 변화만 감지) (확실한 채팅 변화만 감지하는 50만)
 SCREEN_CHECK_INTERVAL = 0.3     # 화면 체크 간격 (초)
 
 # 최대 대기 시간 설정
