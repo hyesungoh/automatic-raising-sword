@@ -2,6 +2,28 @@ import pyautogui
 import pyperclip
 import time
 import re
+from dataclasses import dataclass
+from typing import Optional
+from enum import Enum
+
+
+class UpgradeResult(Enum):
+    """강화 결과 타입"""
+    SUCCESS = "success"
+    MAINTAIN = "maintain"
+    DESTROY = "destroy"
+    SELL = "sell"  # 판매 (수동 또는 외부)
+    UNKNOWN = "unknown"
+
+
+@dataclass
+class GameResponse:
+    """게임 응답 파싱 결과"""
+    result: UpgradeResult
+    current_level: int
+    previous_level: Optional[int]  # 성공 시 이전 레벨
+    used_gold: int
+    remaining_gold: int
 
 
 class ClipboardManager:
@@ -172,4 +194,125 @@ class ClipboardManager:
                 if line.strip():
                     return line.strip()
         return ""
+    
+    def get_last_response(self, content: str) -> str:
+        """
+        여러 응답 중 마지막 게임 응답 블록만 추출
+        
+        Args:
+            content: 전체 대화 내용 (여러 응답 포함 가능)
+            
+        Returns:
+            str: 마지막 게임 응답 블록
+        """
+        # 게임 응답 시작 패턴들 (강화 + 판매)
+        response_patterns = [
+            r'〖✨강화 성공✨',
+            r'〖💦강화 유지💦〗',
+            r'〖💥강화 파괴💥〗',
+            r'〖검 판매〗',  # 판매 응답 추가
+        ]
+        
+        last_start_idx = -1
+        
+        # 모든 응답 패턴의 시작 위치 찾기
+        for pattern in response_patterns:
+            for match in re.finditer(pattern, content):
+                if match.start() > last_start_idx:
+                    last_start_idx = match.start()
+        
+        if last_start_idx == -1:
+            return content  # 패턴 없으면 전체 반환
+        
+        return content[last_start_idx:]
+    
+    def parse_game_response(self, content: str) -> Optional[GameResponse]:
+        """
+        게임 응답을 파싱하여 구조화된 데이터로 변환
+        
+        Args:
+            content: 대화 내용 (여러 응답 포함 가능)
+            
+        Returns:
+            GameResponse: 파싱된 응답 또는 None
+        """
+        # 마지막 응답만 추출
+        last_response = self.get_last_response(content)
+        
+        result = UpgradeResult.UNKNOWN
+        current_level = -1
+        previous_level = None
+        used_gold = 0
+        remaining_gold = 0
+        
+        # 1. 강화 결과 판단
+        if '〖✨강화 성공✨' in last_response:
+            result = UpgradeResult.SUCCESS
+            # 성공 패턴: +X → +Y
+            success_pattern = r'\+(\d+)\s*→\s*\+(\d+)'
+            match = re.search(success_pattern, last_response)
+            if match:
+                previous_level = int(match.group(1))
+                current_level = int(match.group(2))
+                
+        elif '〖💦강화 유지💦〗' in last_response:
+            result = UpgradeResult.MAINTAIN
+            # 유지 패턴: 『[+X] ...』
+            maintain_pattern = r'『\[\+(\d+)\]'
+            match = re.search(maintain_pattern, last_response)
+            if match:
+                current_level = int(match.group(1))
+                previous_level = current_level
+                
+        elif '〖💥강화 파괴💥〗' in last_response:
+            result = UpgradeResult.DESTROY
+            # 파괴 시 레벨은 0으로 리셋
+            current_level = 0
+            previous_level = None
+        
+        elif '〖검 판매〗' in last_response:
+            result = UpgradeResult.SELL
+            # 판매 후 새 검은 +0
+            current_level = 0
+            previous_level = None
+            # 획득 골드 추출: 💶획득 골드: +XXG
+            earn_pattern = r'💶획득\s*골드[:：]\s*\+?([\d,]+)\s*G'
+            earn_match = re.search(earn_pattern, last_response)
+            if earn_match:
+                used_gold = -int(earn_match.group(1).replace(',', ''))  # 음수로 저장 (획득)
+            # 현재 보유 골드 추출
+            current_gold_pattern = r'💰현재\s*보유\s*골드[:：]\s*([\d,]+)\s*G'
+            current_match = re.search(current_gold_pattern, last_response)
+            if current_match:
+                remaining_gold = int(current_match.group(1).replace(',', ''))
+                return GameResponse(
+                    result=result,
+                    current_level=current_level,
+                    previous_level=previous_level,
+                    used_gold=used_gold,
+                    remaining_gold=remaining_gold
+                )
+        
+        # 2. 사용 골드 추출: 💸사용 골드: -X,XXXG
+        used_pattern = r'💸사용\s*골드[:：]\s*-?([\d,]+)\s*G'
+        used_match = re.search(used_pattern, last_response)
+        if used_match:
+            used_gold = int(used_match.group(1).replace(',', ''))
+        
+        # 3. 남은 골드 추출
+        remaining_gold = self.extract_remaining_gold(last_response)
+        if remaining_gold == -1:
+            remaining_gold = 0
+        
+        # 유효한 응답인지 확인
+        if result == UpgradeResult.UNKNOWN:
+            return None
+        
+        return GameResponse(
+            result=result,
+            current_level=current_level,
+            previous_level=previous_level,
+            used_gold=used_gold,
+            remaining_gold=remaining_gold
+        )
 
