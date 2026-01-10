@@ -303,7 +303,7 @@ class StrategyAutomation:
         target_level: int = 18,
         min_sell_level: int = 12,
         min_gold: int = 0,
-        wait_interval: int = 3
+        wait_interval: int = 15
     ):
         """
         Args:
