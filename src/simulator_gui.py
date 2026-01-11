@@ -198,6 +198,16 @@ class SimulatorGUI:
             command=self.toggle_strategy_params
         ).pack(anchor=tk.W)
         
+        tk.Radiobutton(
+            strategy_inner,
+            text="적응형 (파산 방지 + 동적 레벨 조정)",
+            variable=self.strategy_var,
+            value="adaptive",
+            bg='white',
+            font=('AppleGothic', 10),
+            command=self.toggle_strategy_params
+        ).pack(anchor=tk.W)
+        
         # 이중 임계값 파라미터
         self.dual_params = tk.Frame(strategy_inner, bg='white')
         self.dual_params.pack(fill=tk.X, padx=20, pady=5)
@@ -255,6 +265,67 @@ class SimulatorGUI:
         )
         self.profit_entry.pack(side=tk.LEFT, padx=2)
         self.profit_entry.insert(0, "0.5")
+        
+        # 적응형 전략 파라미터
+        self.adaptive_params = tk.Frame(strategy_inner, bg='white')
+        
+        adaptive_row1 = tk.Frame(self.adaptive_params, bg='white')
+        adaptive_row1.pack(fill=tk.X, pady=2)
+        
+        tk.Label(
+            adaptive_row1,
+            text="하한:",
+            bg='white',
+            font=('AppleGothic', 10)
+        ).pack(side=tk.LEFT)
+        
+        self.adaptive_lower_entry = tk.Entry(
+            adaptive_row1,
+            font=('AppleGothic', 10),
+            width=5,
+            relief=tk.SOLID,
+            bd=1
+        )
+        self.adaptive_lower_entry.pack(side=tk.LEFT, padx=(2, 10))
+        self.adaptive_lower_entry.insert(0, "0.2")
+        
+        tk.Label(
+            adaptive_row1,
+            text="상한:",
+            bg='white',
+            font=('AppleGothic', 10)
+        ).pack(side=tk.LEFT)
+        
+        self.adaptive_upper_entry = tk.Entry(
+            adaptive_row1,
+            font=('AppleGothic', 10),
+            width=5,
+            relief=tk.SOLID,
+            bd=1
+        )
+        self.adaptive_upper_entry.pack(side=tk.LEFT, padx=2)
+        self.adaptive_upper_entry.insert(0, "3.0")
+        
+        adaptive_row2 = tk.Frame(self.adaptive_params, bg='white')
+        adaptive_row2.pack(fill=tk.X, pady=2)
+        
+        self.enable_dynamic_var = tk.BooleanVar(value=True)
+        tk.Checkbutton(
+            adaptive_row2,
+            text="동적 레벨",
+            variable=self.enable_dynamic_var,
+            bg='white',
+            font=('AppleGothic', 10)
+        ).pack(side=tk.LEFT)
+        
+        self.enable_bankruptcy_var = tk.BooleanVar(value=True)
+        tk.Checkbutton(
+            adaptive_row2,
+            text="파산 방지",
+            variable=self.enable_bankruptcy_var,
+            bg='white',
+            font=('AppleGothic', 10)
+        ).pack(side=tk.LEFT, padx=10)
         
         # === 버튼 ===
         button_frame = tk.Frame(main_frame, bg='white')
@@ -347,12 +418,19 @@ class SimulatorGUI:
     
     def toggle_strategy_params(self):
         """전략 파라미터 토글"""
-        if self.strategy_var.get() == "dual_threshold":
+        strategy = self.strategy_var.get()
+        
+        # 모든 파라미터 프레임 숨기기
+        self.dual_params.pack_forget()
+        self.target_params.pack_forget()
+        self.adaptive_params.pack_forget()
+        
+        if strategy == "dual_threshold":
             self.dual_params.pack(fill=tk.X, padx=20, pady=5)
-            self.target_params.pack_forget()
-        else:
-            self.dual_params.pack_forget()
+        elif strategy == "target_oriented":
             self.target_params.pack(fill=tk.X, padx=20, pady=5)
+        elif strategy == "adaptive":
+            self.adaptive_params.pack(fill=tk.X, padx=20, pady=5)
     
     def start_simulation(self):
         """시뮬레이션 시작"""
@@ -366,16 +444,29 @@ class SimulatorGUI:
             min_sell = int(self.min_sell_entry.get())
             count = int(self.count_var.get())
             
-            if self.strategy_var.get() == "dual_threshold":
+            strategy_str = self.strategy_var.get()
+            
+            if strategy_str == "dual_threshold":
                 strategy_type = StrategyType.DUAL_THRESHOLD
                 lower = float(self.lower_entry.get())
                 upper = float(self.upper_entry.get())
                 profit = 0.3
-            else:
+                enable_dynamic = True
+                enable_bankruptcy = True
+            elif strategy_str == "target_oriented":
                 strategy_type = StrategyType.TARGET_ORIENTED
                 lower = 0.7
                 upper = 1.3
                 profit = float(self.profit_entry.get())
+                enable_dynamic = True
+                enable_bankruptcy = True
+            else:  # adaptive
+                strategy_type = StrategyType.ADAPTIVE
+                lower = float(self.adaptive_lower_entry.get())
+                upper = float(self.adaptive_upper_entry.get())
+                profit = 0.5
+                enable_dynamic = self.enable_dynamic_var.get()
+                enable_bankruptcy = self.enable_bankruptcy_var.get()
                 
         except ValueError as e:
             messagebox.showerror("오류", f"입력값 오류: {e}")
@@ -388,7 +479,9 @@ class SimulatorGUI:
             strategy_type=strategy_type,
             lower_threshold=lower,
             upper_threshold=upper,
-            profit_threshold=profit
+            profit_threshold=profit,
+            enable_dynamic_levels=enable_dynamic,
+            enable_bankruptcy_protection=enable_bankruptcy
         )
         
         # UI 상태 변경
@@ -423,12 +516,20 @@ class SimulatorGUI:
     
     def show_result(self, config: SimulationConfig, result: BatchResult):
         """결과 표시"""
-        strategy_name = "이중 임계값" if config.strategy_type == StrategyType.DUAL_THRESHOLD else "목표 지향"
-        
         if config.strategy_type == StrategyType.DUAL_THRESHOLD:
+            strategy_name = "이중 임계값"
             param_str = f"하한: {config.lower_threshold}, 상한: {config.upper_threshold}"
-        else:
+        elif config.strategy_type == StrategyType.TARGET_ORIENTED:
+            strategy_name = "목표 지향"
             param_str = f"이익 임계값: {config.profit_threshold}"
+        else:  # ADAPTIVE
+            strategy_name = "적응형"
+            features = []
+            if config.enable_dynamic_levels:
+                features.append("동적레벨")
+            if config.enable_bankruptcy_protection:
+                features.append("파산방지")
+            param_str = f"하한: {config.lower_threshold}, 상한: {config.upper_threshold}, 기능: {'+'.join(features) if features else '없음'}"
         
         text = f"""
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

@@ -141,6 +141,16 @@ class AutomationGUI:
             command=self.toggle_strategy_params
         ).pack(anchor=tk.W, padx=10)
         
+        tk.Radiobutton(
+            strategy_select,
+            text="적응형 (파산 방지 + 동적 레벨 조정)",
+            variable=self.strategy_var,
+            value="adaptive",
+            bg='white',
+            font=('AppleGothic', 10),
+            command=self.toggle_strategy_params
+        ).pack(anchor=tk.W, padx=10)
+        
         # 목표 레벨
         target_section = tk.Frame(self.strategy_frame, bg='white')
         target_section.pack(fill=tk.X, pady=(10, 5))
@@ -330,6 +340,112 @@ class AutomationGUI:
             font=('AppleGothic', 9)
         ).pack(side=tk.LEFT, padx=5)
         
+        # 적응형 전략 파라미터
+        self.adaptive_params_frame = tk.LabelFrame(
+            self.strategy_frame,
+            text="적응형 전략 파라미터",
+            bg='white',
+            fg='#333',
+            font=('AppleGothic', 10, 'bold'),
+            relief=tk.GROOVE,
+            bd=1
+        )
+        
+        adaptive_inner = tk.Frame(self.adaptive_params_frame, bg='white')
+        adaptive_inner.pack(fill=tk.X, padx=10, pady=10)
+        
+        # 설명
+        tk.Label(
+            adaptive_inner,
+            text="골드에 따라 목표/판매 레벨 자동 조정",
+            bg='white',
+            fg='#666',
+            font=('AppleGothic', 9)
+        ).pack(anchor=tk.W)
+        
+        # 하한 비율
+        adaptive_lower_row = tk.Frame(adaptive_inner, bg='white')
+        adaptive_lower_row.pack(fill=tk.X, pady=2)
+        
+        tk.Label(
+            adaptive_lower_row,
+            text="하한 비율:",
+            bg='white',
+            font=('AppleGothic', 11),
+            width=10,
+            anchor='w'
+        ).pack(side=tk.LEFT)
+        
+        self.adaptive_lower_entry = tk.Entry(
+            adaptive_lower_row,
+            font=('AppleGothic', 11),
+            width=6,
+            relief=tk.SOLID,
+            bd=1
+        )
+        self.adaptive_lower_entry.pack(side=tk.LEFT)
+        self.adaptive_lower_entry.insert(0, "0.2")
+        
+        # 상한 비율
+        adaptive_upper_row = tk.Frame(adaptive_inner, bg='white')
+        adaptive_upper_row.pack(fill=tk.X, pady=2)
+        
+        tk.Label(
+            adaptive_upper_row,
+            text="상한 비율:",
+            bg='white',
+            font=('AppleGothic', 11),
+            width=10,
+            anchor='w'
+        ).pack(side=tk.LEFT)
+        
+        self.adaptive_upper_entry = tk.Entry(
+            adaptive_upper_row,
+            font=('AppleGothic', 11),
+            width=6,
+            relief=tk.SOLID,
+            bd=1
+        )
+        self.adaptive_upper_entry.pack(side=tk.LEFT)
+        self.adaptive_upper_entry.insert(0, "3.0")
+        
+        # 동적 레벨 체크박스
+        self.enable_dynamic_levels_var = tk.BooleanVar(value=True)
+        tk.Checkbutton(
+            adaptive_inner,
+            text="동적 레벨 조정 (골드에 따라 목표/판매 레벨 변경)",
+            variable=self.enable_dynamic_levels_var,
+            bg='white',
+            font=('AppleGothic', 10)
+        ).pack(anchor=tk.W, pady=2)
+        
+        # 파산 방지 체크박스
+        self.enable_bankruptcy_protection_var = tk.BooleanVar(value=True)
+        tk.Checkbutton(
+            adaptive_inner,
+            text="파산 방지 (골드 부족 시 강제 판매)",
+            variable=self.enable_bankruptcy_protection_var,
+            bg='white',
+            font=('AppleGothic', 10)
+        ).pack(anchor=tk.W, pady=2)
+        
+        # 동적 레벨 설정 표시
+        level_info_frame = tk.Frame(adaptive_inner, bg='#f5f5f5')
+        level_info_frame.pack(fill=tk.X, pady=5)
+        
+        tk.Label(
+            level_info_frame,
+            text="📊 골드별 자동 설정:\n"
+                 "  500만G↑: 목표+16, 판매≥+13\n"
+                 "  200만G↑: 목표+15, 판매≥+12\n"
+                 "   50만G↑: 목표+14, 판매≥+11\n"
+                 "   10만G↑: 목표+13, 판매≥+10",
+            bg='#f5f5f5',
+            fg='#333',
+            font=('AppleGothic', 9),
+            justify=tk.LEFT
+        ).pack(anchor=tk.W, padx=5, pady=3)
+        
         # === 공통 설정 ===
         common_frame = tk.LabelFrame(
             main_frame,
@@ -508,12 +624,20 @@ class AutomationGUI:
     
     def toggle_strategy_params(self):
         """전략 선택 시 파라미터 UI 업데이트"""
-        if self.strategy_var.get() == "dual_threshold":
+        strategy = self.strategy_var.get()
+        
+        # 모든 파라미터 프레임 숨기기
+        self.dual_params_frame.pack_forget()
+        self.target_params_frame.pack_forget()
+        self.adaptive_params_frame.pack_forget()
+        
+        # 선택된 전략에 따라 해당 프레임 표시
+        if strategy == "dual_threshold":
             self.dual_params_frame.pack(fill=tk.X, pady=10, padx=5)
-            self.target_params_frame.pack_forget()
-        else:
-            self.dual_params_frame.pack_forget()
+        elif strategy == "target_oriented":
             self.target_params_frame.pack(fill=tk.X, pady=10, padx=5)
+        elif strategy == "adaptive":
+            self.adaptive_params_frame.pack(fill=tk.X, pady=10, padx=5)
             
     def start_automation(self):
         """자동화 시작"""
@@ -567,7 +691,13 @@ class AutomationGUI:
                 messagebox.showerror("오류", "레벨은 숫자로 입력해주세요.")
                 return
             
-            strategy_type = StrategyType.DUAL_THRESHOLD if self.strategy_var.get() == "dual_threshold" else StrategyType.TARGET_ORIENTED
+            strategy_type_str = self.strategy_var.get()
+            if strategy_type_str == "dual_threshold":
+                strategy_type = StrategyType.DUAL_THRESHOLD
+            elif strategy_type_str == "target_oriented":
+                strategy_type = StrategyType.TARGET_ORIENTED
+            else:
+                strategy_type = StrategyType.ADAPTIVE
             
             # 전략 파라미터 파싱
             try:
@@ -576,15 +706,34 @@ class AutomationGUI:
                     upper = float(self.upper_threshold_entry.get().strip())
                     strategy = create_strategy(strategy_type, lower_threshold=lower, upper_threshold=upper)
                     param_str = f"하한: {lower}, 상한: {upper}"
-                else:
+                    strategy_name = "이중 임계값"
+                elif strategy_type == StrategyType.TARGET_ORIENTED:
                     profit = float(self.profit_threshold_entry.get().strip())
                     strategy = create_strategy(strategy_type, profit_threshold=profit)
                     param_str = f"이익 임계값: {profit}"
+                    strategy_name = "목표 지향"
+                else:  # ADAPTIVE
+                    lower = float(self.adaptive_lower_entry.get().strip())
+                    upper = float(self.adaptive_upper_entry.get().strip())
+                    enable_dynamic = self.enable_dynamic_levels_var.get()
+                    enable_bankruptcy = self.enable_bankruptcy_protection_var.get()
+                    strategy = create_strategy(
+                        strategy_type,
+                        lower_threshold=lower,
+                        upper_threshold=upper,
+                        enable_dynamic_levels=enable_dynamic,
+                        enable_bankruptcy_protection=enable_bankruptcy
+                    )
+                    features = []
+                    if enable_dynamic:
+                        features.append("동적 레벨")
+                    if enable_bankruptcy:
+                        features.append("파산 방지")
+                    param_str = f"하한: {lower}, 상한: {upper}, 기능: {', '.join(features) if features else '없음'}"
+                    strategy_name = "적응형"
             except ValueError:
                 messagebox.showerror("오류", "파라미터는 숫자로 입력해주세요.")
                 return
-            
-            strategy_name = "이중 임계값" if strategy_type == StrategyType.DUAL_THRESHOLD else "목표 지향"
             
             conditions = [
                 f"• 전략: {strategy_name}",
@@ -652,6 +801,8 @@ class AutomationGUI:
         self.lower_threshold_entry.config(state=tk.DISABLED)
         self.upper_threshold_entry.config(state=tk.DISABLED)
         self.profit_threshold_entry.config(state=tk.DISABLED)
+        self.adaptive_lower_entry.config(state=tk.DISABLED)
+        self.adaptive_upper_entry.config(state=tk.DISABLED)
     
     def enable_inputs(self):
         """입력 필드 활성화"""
@@ -663,6 +814,8 @@ class AutomationGUI:
         self.lower_threshold_entry.config(state=tk.NORMAL)
         self.upper_threshold_entry.config(state=tk.NORMAL)
         self.profit_threshold_entry.config(state=tk.NORMAL)
+        self.adaptive_lower_entry.config(state=tk.NORMAL)
+        self.adaptive_upper_entry.config(state=tk.NORMAL)
         
     def reset_ui(self):
         """UI 초기화"""

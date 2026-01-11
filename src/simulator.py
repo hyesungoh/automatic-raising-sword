@@ -35,6 +35,9 @@ class SimulationConfig:
     lower_threshold: float = 0.2
     upper_threshold: float = 3.0
     profit_threshold: float = 0.5
+    # 적응형 전략 옵션
+    enable_dynamic_levels: bool = True
+    enable_bankruptcy_protection: bool = True
     max_iterations: int = 100_000  # 무한 루프 방지
 
 
@@ -192,26 +195,60 @@ class UpgradeSimulator:
                 sword_spent = 0
                 continue  # 전략 판단 스킵
             
-            # 전략 판단 (판매 가능 레벨 이상일 때만)
-            if current_level >= config.min_sell_level:
-                decision = strategy.should_sell(
-                    current_level=current_level,
-                    spent_gold=sword_spent,
+            # 전략 판단
+            decision = strategy.should_sell(
+                current_level=current_level,
+                spent_gold=sword_spent,
+                remaining_gold=current_gold,
+                target_level=config.target_level,
+                min_sell_level=config.min_sell_level
+            )
+            
+            # 적응형 전략: 파산 위험으로 중지해야 하는 경우
+            if "파산 위험" in decision.reason and not decision.should_sell:
+                # +0 검이라 판매 불가, 파산 처리
+                return SingleRunResult(
+                    success=False,
+                    is_bankruptcy=True,
+                    final_level=current_level,
+                    total_spent=total_spent,
+                    total_earned=total_earned,
+                    net_cost=total_spent - total_earned,
                     remaining_gold=current_gold,
-                    target_level=config.target_level,
-                    min_sell_level=config.min_sell_level
+                    upgrade_count=upgrade_count,
+                    success_count=success_count,
+                    maintain_count=maintain_count,
+                    destroy_count=destroy_count,
+                    sell_count=sell_count
                 )
+            
+            # 적응형 전략: 동적 목표 도달
+            if "목표 레벨" in decision.reason and "도달" in decision.reason:
+                return SingleRunResult(
+                    success=True,
+                    is_bankruptcy=False,
+                    final_level=current_level,
+                    total_spent=total_spent,
+                    total_earned=total_earned,
+                    net_cost=total_spent - total_earned,
+                    remaining_gold=current_gold,
+                    upgrade_count=upgrade_count,
+                    success_count=success_count,
+                    maintain_count=maintain_count,
+                    destroy_count=destroy_count,
+                    sell_count=sell_count
+                )
+            
+            if decision.should_sell and current_level > 0:
+                # 판매 실행
+                sell_price = self.sell_prices.get(current_level, 0)
+                current_gold += sell_price
+                total_earned += sell_price
+                sell_count += 1
                 
-                if decision.should_sell:
-                    # 판매 실행
-                    sell_price = self.sell_prices.get(current_level, 0)
-                    current_gold += sell_price
-                    total_earned += sell_price
-                    sell_count += 1
-                    
-                    # 리셋
-                    current_level = 0
-                    sword_spent = 0
+                # 리셋
+                current_level = 0
+                sword_spent = 0
         
         # 최대 반복 도달 (타임아웃, 파산 아님)
         return SingleRunResult(
@@ -251,7 +288,9 @@ class UpgradeSimulator:
             config.strategy_type,
             lower_threshold=config.lower_threshold,
             upper_threshold=config.upper_threshold,
-            profit_threshold=config.profit_threshold
+            profit_threshold=config.profit_threshold,
+            enable_dynamic_levels=config.enable_dynamic_levels,
+            enable_bankruptcy_protection=config.enable_bankruptcy_protection
         )
         
         results = []

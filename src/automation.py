@@ -545,6 +545,26 @@ class StrategyAutomation:
                 
                 self.log_status(decision)
                 
+                # 적응형 전략: 파산 위험으로 강화 불가 시 중지
+                if "파산 위험" in decision.reason and not decision.should_sell:
+                    print(f"\n{'='*60}")
+                    print(f"⛔ 파산 위험! 골드 부족으로 강화를 계속할 수 없습니다.")
+                    print(f"  💰 남은 골드: {response.remaining_gold:,}G")
+                    print(f"  💡 골드를 충전하거나 다른 전략을 시도하세요.")
+                    self.log_status()
+                    print(f"{'='*60}")
+                    self.is_running = False
+                    return
+                
+                # 적응형 전략: 동적 목표 도달 확인
+                if "목표 레벨" in decision.reason and "도달" in decision.reason:
+                    print(f"\n{'='*60}")
+                    print(f"🎉🎉🎉 {decision.reason}")
+                    self.log_status()
+                    print(f"{'='*60}")
+                    self.is_running = False
+                    return
+                
                 # 판매 결정
                 if decision.should_sell:
                     print(f"💰 판매 실행!")
